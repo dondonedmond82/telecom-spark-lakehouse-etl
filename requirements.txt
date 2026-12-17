@@ -1,0 +1,4 @@
+pyspark>=3.5,<3.6
+delta-spark>=3.2,<3.3
+PyYAML>=6.0
+pytest>=8.0

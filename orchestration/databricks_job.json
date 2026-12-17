@@ -1,0 +1,84 @@
+{
+  "name": "telecom-lakehouse-daily",
+  "description": "Daily bronze -> silver -> gold -> optimize run of the telecom lakehouse pipeline.",
+  "schedule": {
+    "quartz_cron_expression": "0 30 2 * * ?",
+    "timezone_id": "Africa/Bangui",
+    "pause_status": "UNPAUSED"
+  },
+  "max_concurrent_runs": 1,
+  "parameters": [
+    { "name": "batch_date", "default": "{{job.start_time.iso_date}}" }
+  ],
+  "job_clusters": [
+    {
+      "job_cluster_key": "etl",
+      "new_cluster": {
+        "spark_version": "15.4.x-scala2.12",
+        "node_type_id": "Standard_D4ds_v5",
+        "autoscale": { "min_workers": 2, "max_workers": 8 },
+        "spark_conf": {
+          "spark.sql.shuffle.partitions": "auto",
+          "spark.databricks.delta.optimizeWrite.enabled": "true",
+          "spark.databricks.delta.autoCompact.enabled": "true"
+        },
+        "spark_env_vars": {
+          "LAKEHOUSE_ROOT": "abfss://lake@<storage-account>.dfs.core.windows.net/telecom",
+          "LANDING_ROOT": "abfss://landing@<storage-account>.dfs.core.windows.net/telecom",
+          "LAKEHOUSE_FORMAT": "delta",
+          "LAKEHOUSE_PII_SALT": "{{secrets/telecom/pii_salt}}"
+        }
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "task_key": "bronze",
+      "job_cluster_key": "etl",
+      "python_wheel_task": {
+        "package_name": "telecom_lakehouse",
+        "entry_point": "telecom-lakehouse",
+        "parameters": ["run", "--date", "{{job.parameters.batch_date}}", "--steps", "bronze"]
+      },
+      "libraries": [{ "whl": "/Volumes/main/telecom/artifacts/telecom_lakehouse-1.0.0-py3-none-any.whl" }],
+      "max_retries": 2,
+      "min_retry_interval_millis": 300000
+    },
+    {
+      "task_key": "silver",
+      "depends_on": [{ "task_key": "bronze" }],
+      "job_cluster_key": "etl",
+      "python_wheel_task": {
+        "package_name": "telecom_lakehouse",
+        "entry_point": "telecom-lakehouse",
+        "parameters": ["run", "--date", "{{job.parameters.batch_date}}", "--steps", "silver"]
+      },
+      "libraries": [{ "whl": "/Volumes/main/telecom/artifacts/telecom_lakehouse-1.0.0-py3-none-any.whl" }]
+    },
+    {
+      "task_key": "gold",
+      "depends_on": [{ "task_key": "silver" }],
+      "job_cluster_key": "etl",
+      "python_wheel_task": {
+        "package_name": "telecom_lakehouse",
+        "entry_point": "telecom-lakehouse",
+        "parameters": ["run", "--date", "{{job.parameters.batch_date}}", "--steps", "gold"]
+      },
+      "libraries": [{ "whl": "/Volumes/main/telecom/artifacts/telecom_lakehouse-1.0.0-py3-none-any.whl" }]
+    },
+    {
+      "task_key": "optimize",
+      "depends_on": [{ "task_key": "gold" }],
+      "job_cluster_key": "etl",
+      "python_wheel_task": {
+        "package_name": "telecom_lakehouse",
+        "entry_point": "telecom-lakehouse",
+        "parameters": ["run", "--date", "{{job.parameters.batch_date}}", "--steps", "optimize"]
+      },
+      "libraries": [{ "whl": "/Volumes/main/telecom/artifacts/telecom_lakehouse-1.0.0-py3-none-any.whl" }]
+    }
+  ],
+  "email_notifications": {
+    "on_failure": ["data-team@example.com"]
+  }
+}

@@ -1,0 +1,33 @@
+# Pipeline configuration. Values can be overridden with environment variables
+# (shown in brackets) or with command-line options.
+
+lakehouse:
+  # Where the bronze / silver / gold tables live [LAKEHOUSE_ROOT]
+  # Examples: ./lakehouse
+  #           abfss://lake@<account>.dfs.core.windows.net/telecom   (Azure Data Lake Gen2)
+  #           s3a://<bucket>/telecom                                (AWS S3)
+  root: ./lakehouse
+  # Where raw files from the network arrive [LANDING_ROOT]
+  landing: ./landing
+  # Table format: delta (default) or parquet (local development without Delta Lake) [LAKEHOUSE_FORMAT]
+  format: delta
+
+spark:
+  shuffle_partitions: 8          # raise on a cluster (e.g. 200+)
+  timezone: Africa/Bangui
+
+governance:
+  # Name of the environment variable holding the secret salt used to pseudonymise phone numbers.
+  # On Databricks, set it from a secret scope: {{secrets/telecom/pii_salt}}
+  salt_env_var: LAKEHOUSE_PII_SALT
+
+quality:
+  # Stop the pipeline if more than this share of a batch fails error-level rules
+  max_error_rate: 0.05
+
+optimize:
+  enabled: true                  # OPTIMIZE + Z-ORDER (Delta Lake only)
+  zorder:
+    silver/cdr: [caller_key]
+    silver/data_sessions: [subscriber_key]
+    gold/subscriber_daily_usage: [subscriber_key]
